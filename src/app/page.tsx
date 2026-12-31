@@ -43,7 +43,15 @@ interface ChatMessage {
 }
 
 export default function Home() {
-    const { user, loading, loginWithGoogle, logout, updateUserProfile } = useAuth();
+    const {
+        user,
+        loading,
+        loginWithGoogle,
+        loginWithEmail,
+        signUpWithEmail,
+        logout,
+        updateUserProfile,
+    } = useAuth();
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [newMessage, setNewMessage] = useState("");
     const [chatError, setChatError] = useState<"auth-required" | "error" | null>(null);
@@ -53,6 +61,12 @@ export default function Home() {
     const [openReactionMsgId, setOpenReactionMsgId] = useState<string | null>(null);
     const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
     const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
+    const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+    const [authEmail, setAuthEmail] = useState("");
+    const [authPassword, setAuthPassword] = useState("");
+    const [isSignUpMode, setIsSignUpMode] = useState(false);
+    const [authError, setAuthError] = useState("");
+    const [isAuthSubmitting, setIsAuthSubmitting] = useState(false);
     const scrollRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -269,12 +283,74 @@ export default function Home() {
         }
     };
 
+    const handleOpenLoginModal = () => {
+        setAuthError("");
+        setIsLoginModalOpen(true);
+    };
+
+    const getAuthErrorMessage = (error: unknown, isSignUp: boolean) => {
+        const code = (error as { code?: string })?.code;
+        switch (code) {
+            case "auth/invalid-credential":
+            case "auth/wrong-password":
+            case "auth/user-not-found":
+                return "이메일 또는 비밀번호를 다시 확인해 주세요.";
+            case "auth/invalid-email":
+                return "올바른 이메일 주소 형식으로 입력해 주세요.";
+            case "auth/email-already-in-use":
+                return "이미 가입된 이메일 주소입니다. 로그인으로 전환해 주세요.";
+            case "auth/weak-password":
+                return "비밀번호는 6자 이상으로 입력해 주세요.";
+            case "auth/operation-not-allowed":
+                return "현재 이메일/비밀번호 로그인이 비활성화되어 있습니다. 관리자에게 문의해 주세요.";
+            default:
+                return isSignUp
+                    ? "회원가입에 실패했습니다. 입력 내용을 확인해 주세요."
+                    : "로그인에 실패했습니다. 정보를 다시 확인해 주세요.";
+        }
+    };
+
     const handleGoogleLogin = async () => {
+        setAuthError("");
+        setIsAuthSubmitting(true);
         try {
             await loginWithGoogle();
+            setIsLoginModalOpen(false);
+            setAuthEmail("");
+            setAuthPassword("");
         } catch (error) {
             console.error("Login error:", error);
+            setAuthError("구글 로그인에 실패했습니다.");
             toast.error("구글 로그인에 실패했습니다.");
+        } finally {
+            setIsAuthSubmitting(false);
+        }
+    };
+
+    const handleEmailAuth = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setAuthError("");
+        if (!authEmail.trim() || !authPassword) {
+            setAuthError("이메일과 비밀번호를 모두 입력해 주세요.");
+            return;
+        }
+        setIsAuthSubmitting(true);
+        try {
+            if (isSignUpMode) {
+                await signUpWithEmail(authEmail.trim(), authPassword);
+                toast.success("회원가입이 완료되었습니다!");
+            } else {
+                await loginWithEmail(authEmail.trim(), authPassword);
+            }
+            setIsLoginModalOpen(false);
+            setAuthEmail("");
+            setAuthPassword("");
+            setIsSignUpMode(false);
+        } catch (error) {
+            console.error("Email auth error:", error);
+            setAuthError(getAuthErrorMessage(error, isSignUpMode));
+        } finally {
+            setIsAuthSubmitting(false);
         }
     };
 
@@ -328,7 +404,7 @@ export default function Home() {
                         ) : (
                             <button
                                 type="button"
-                                onClick={handleGoogleLogin}
+                                onClick={handleOpenLoginModal}
                                 className={`${styles.authBtn} ${styles.loginBtn}`}
                             >
                                 <LogIn size={16} />
@@ -355,14 +431,14 @@ export default function Home() {
                 <div className={styles.messageList} ref={scrollRef}>
                     {chatError === "auth-required" && !user ? (
                         <div className={styles.centerNotice}>
-                            <p>대화 내용을 보거나 메시지를 보내려면 구글 계정으로 로그인해 주세요.</p>
+                            <p>대화 내용을 보거나 메시지를 보내려면 로그인해 주세요.</p>
                             <button
                                 type="button"
-                                onClick={handleGoogleLogin}
+                                onClick={handleOpenLoginModal}
                                 className={styles.inlineLoginBtn}
                             >
                                 <LogIn size={18} />
-                                <span>구글로 로그인하고 오픈채팅 참여하기</span>
+                                <span>로그인하고 오픈채팅 참여하기</span>
                             </button>
                         </div>
                     ) : chatError === "error" ? (
@@ -622,11 +698,11 @@ export default function Home() {
                         </button>
                         <button
                             type="button"
-                            onClick={handleGoogleLogin}
+                            onClick={handleOpenLoginModal}
                             className={styles.inlineLoginBtn}
                         >
                             <LogIn size={16} />
-                            <span>구글 로그인</span>
+                            <span>로그인하기</span>
                         </button>
                     </div>
                 )}
@@ -677,6 +753,101 @@ export default function Home() {
                             ))}
                         </div>
                         <p className={styles.modalTip}>마음에 드는 캐릭터를 클릭해 보세요! 💕</p>
+                    </div>
+                </div>
+            )}
+
+            {isLoginModalOpen && (
+                <div
+                    className={styles.modalOverlay}
+                    onClick={() => setIsLoginModalOpen(false)}
+                >
+                    <div
+                        className={styles.loginModal}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="로그인"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className={styles.modalHeader}>
+                            <h3>{isSignUpMode ? "이메일 회원가입" : "5학년 1반 오픈채팅 로그인"}</h3>
+                            <button
+                                type="button"
+                                onClick={() => setIsLoginModalOpen(false)}
+                                className={styles.modalCloseBtn}
+                                aria-label="닫기"
+                            >
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={handleGoogleLogin}
+                            className={styles.googleLoginBtn}
+                            disabled={isAuthSubmitting}
+                        >
+                            <img
+                                src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"
+                                alt=""
+                                width={20}
+                                height={20}
+                            />
+                            <span>구글로 시작하기</span>
+                        </button>
+
+                        <div className={styles.authDivider}>
+                            <span>또는 이메일로 계속하기</span>
+                        </div>
+
+                        <form onSubmit={handleEmailAuth} className={styles.emailAuthForm}>
+                            <input
+                                type="email"
+                                placeholder="이메일 주소"
+                                value={authEmail}
+                                onChange={(e) => setAuthEmail(e.target.value)}
+                                autoComplete="email"
+                                required
+                            />
+                            <input
+                                type="password"
+                                placeholder="비밀번호"
+                                value={authPassword}
+                                onChange={(e) => setAuthPassword(e.target.value)}
+                                autoComplete={isSignUpMode ? "new-password" : "current-password"}
+                                required
+                            />
+                            {authError && (
+                                <p className={styles.authErrorMsg} role="alert">
+                                    {authError}
+                                </p>
+                            )}
+                            <button
+                                type="submit"
+                                className={styles.emailSubmitBtn}
+                                disabled={isAuthSubmitting}
+                            >
+                                {isAuthSubmitting
+                                    ? "처리 중..."
+                                    : isSignUpMode
+                                    ? "회원가입하기"
+                                    : "이메일로 로그인"}
+                            </button>
+                        </form>
+
+                        <p className={styles.authToggleText}>
+                            {isSignUpMode ? "이미 계정이 있으신가요?" : "처음 오셨나요?"}{" "}
+                            <button
+                                type="button"
+                                className={styles.authToggleBtn}
+                                onClick={() => {
+                                    setIsSignUpMode(!isSignUpMode);
+                                    setAuthError("");
+                                }}
+                            >
+                                {isSignUpMode ? "로그인하기" : "회원가입하기"}
+                            </button>
+                        </p>
                     </div>
                 </div>
             )}
