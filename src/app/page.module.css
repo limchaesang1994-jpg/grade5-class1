@@ -179,6 +179,65 @@
     font-size: 0.92rem;
 }
 
+.dailyQuestionBanner {
+    max-width: 960px;
+    width: 100%;
+    margin: 0 auto;
+    background: linear-gradient(135deg, #eff6ff 0%, #f5f3ff 100%);
+    border: 1px solid #bfdbfe;
+    border-radius: 14px;
+    padding: 0.6rem 0.9rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.dailyQuestionContent {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.18rem;
+}
+
+.dailyQuestionBadge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    align-self: flex-start;
+    font-size: 0.76rem;
+    font-weight: bold;
+    color: #2563eb;
+    background: #dbeafe;
+    padding: 0.12rem 0.5rem;
+    border-radius: 999px;
+}
+
+.dailyQuestionText {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: bold;
+    color: #1e293b;
+    line-height: 1.35;
+    word-break: keep-all;
+}
+
+.dailyQuestionBtn {
+    flex-shrink: 0;
+    padding: 0.4rem 0.85rem;
+    border-radius: 999px;
+    background: #2563eb;
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 0.86rem;
+    white-space: nowrap;
+}
+
+.dailyQuestionBtn:hover {
+    background: #1d4ed8;
+    transform: none;
+}
+
 .searchPanel {
     max-width: 960px;
     width: 100%;
@@ -1290,6 +1349,26 @@
 
     .policyLine {
         font-size: 0.75rem;
+    }
+
+    .dailyQuestionBanner {
+        padding: 0.45rem 0.65rem;
+        border-radius: 10px;
+        gap: 0.5rem;
+    }
+
+    .dailyQuestionBadge {
+        font-size: 0.7rem;
+        padding: 0.08rem 0.42rem;
+    }
+
+    .dailyQuestionText {
+        font-size: 0.84rem;
+    }
+
+    .dailyQuestionBtn {
+        padding: 0.32rem 0.68rem;
+        font-size: 0.78rem;
     }
 
     .chatWrapper {

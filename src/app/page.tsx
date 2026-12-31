@@ -23,9 +23,10 @@ import {
 } from "firebase/firestore";
 import { toast } from "react-hot-toast";
 import styles from "./page.module.css";
-import { Send, User as UserIcon, Trash2, AlertTriangle, LogOut, LogIn, Reply, X, SmilePlus, ChevronUp, Search } from "lucide-react";
+import { Send, User as UserIcon, Trash2, AlertTriangle, LogOut, LogIn, Reply, X, SmilePlus, ChevronUp, Search, Sparkles } from "lucide-react";
 import { AVATAR_STORAGE_KEY, getAvatarsForRole } from "@/lib/avatars";
 import { validateMessageLinks, splitTextIntoSafeLinkSegments } from "@/lib/safeLinks";
+import { getDailyQuestion } from "@/lib/dailyQuestions";
 
 const REACTION_EMOJIS = ["😂", "❤️", "👍", "😮", "🎉"] as const;
 const PAGE_SIZE = 50;
@@ -107,6 +108,23 @@ export default function Home() {
 
     const isTeacher = user?.email?.toLowerCase() === "chaesang@korea.kr";
     const avatarOptions = getAvatarsForRole(isTeacher);
+    const dailyQuestion = useMemo(() => getDailyQuestion(), []);
+
+    const handleAnswerDailyQuestion = () => {
+        if (!user) {
+            handleOpenLoginModal();
+            return;
+        }
+        const prefix = `[오늘의 질문] ${dailyQuestion.question}\n`;
+        setNewMessage((prev) => (prev.trim() ? prev : prefix));
+        requestAnimationFrame(() => {
+            const el = inputRef.current;
+            if (el) {
+                el.focus();
+                el.setSelectionRange(el.value.length, el.value.length);
+            }
+        });
+    };
 
     useEffect(() => {
         try {
@@ -504,6 +522,7 @@ export default function Home() {
 
     const formatSenderName = (name?: string) => {
         if (name === "선생님" || name === "chaesang") return "임채상 선생님";
+        if (name === "오늘의 질문") return "오늘의 질문";
         return `${name || "익명"} 친구`;
     };
 
@@ -731,6 +750,23 @@ export default function Home() {
                             욕설 및 도배 등 불건전한 사용이 있을 경우 오픈채팅방이 폐쇄될 수 있으니 모두 채팅 예절을 꼭 지켜 주세요.
                         </p>
                     </div>
+                </div>
+
+                <div className={styles.dailyQuestionBanner} role="region" aria-label="오늘의 질문">
+                    <div className={styles.dailyQuestionContent}>
+                        <span className={styles.dailyQuestionBadge}>
+                            <Sparkles size={13} />
+                            오늘의 질문 #{dailyQuestion.index + 1}
+                        </span>
+                        <p className={styles.dailyQuestionText}>{dailyQuestion.question}</p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={handleAnswerDailyQuestion}
+                        className={styles.dailyQuestionBtn}
+                    >
+                        답하기
+                    </button>
                 </div>
 
                 {isSearchOpen && (
