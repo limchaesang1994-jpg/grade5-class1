@@ -59,6 +59,7 @@ export default function Home() {
     const [replyTarget, setReplyTarget] = useState<ReplyMeta | null>(null);
     const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
     const [openReactionMsgId, setOpenReactionMsgId] = useState<string | null>(null);
+    const [activeActionMsgId, setActiveActionMsgId] = useState<string | null>(null);
     const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
     const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
     const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
@@ -111,15 +112,19 @@ export default function Home() {
     };
 
     useEffect(() => {
-        if (!openReactionMsgId) return;
+        if (!openReactionMsgId && !activeActionMsgId) return;
         const handleOutsideClick = (e: MouseEvent) => {
             const target = e.target as HTMLElement;
-            if (!target.closest("[data-reaction-control]")) {
+            if (!target.closest("[data-msg-control]")) {
                 setOpenReactionMsgId(null);
+                setActiveActionMsgId(null);
             }
         };
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === "Escape") setOpenReactionMsgId(null);
+            if (e.key === "Escape") {
+                setOpenReactionMsgId(null);
+                setActiveActionMsgId(null);
+            }
         };
         document.addEventListener("mousedown", handleOutsideClick);
         document.addEventListener("keydown", handleKeyDown);
@@ -127,7 +132,7 @@ export default function Home() {
             document.removeEventListener("mousedown", handleOutsideClick);
             document.removeEventListener("keydown", handleKeyDown);
         };
-    }, [openReactionMsgId]);
+    }, [openReactionMsgId, activeActionMsgId]);
 
     useEffect(() => {
         return () => {
@@ -231,6 +236,8 @@ export default function Home() {
             userName: formatSenderName(msg.userName),
             text: summary,
         });
+        setActiveActionMsgId(null);
+        setOpenReactionMsgId(null);
         inputRef.current?.focus();
     };
 
@@ -241,6 +248,7 @@ export default function Home() {
         }
         const alreadyReacted = (msg.reactions?.[emoji] ?? []).includes(user.uid);
         setOpenReactionMsgId(null);
+        setActiveActionMsgId(null);
         try {
             await updateDoc(doc(db, "chats", msg.id), {
                 [`reactions.${emoji}`]: alreadyReacted
@@ -456,6 +464,8 @@ export default function Home() {
                                 msg.reactions?.[emoji] ?? [],
                             ] as const).filter(([, users]) => users.length > 0);
                             const isPickerOpen = openReactionMsgId === msg.id;
+                            const isActionsOpen = activeActionMsgId === msg.id || isPickerOpen;
+                            const hasAnyAction = !!user || isTeacher;
 
                             return (
                                 <div
@@ -475,153 +485,161 @@ export default function Home() {
                                             />
                                         ) : (
                                             <div className={styles.avatarPlaceholder}>
-                                                <UserIcon size={20} />
+                                                <UserIcon size={18} />
                                             </div>
                                         )}
                                     </div>
-                                    <div className={styles.content}>
+                                    <div className={styles.content} data-msg-control>
                                         <span className={styles.userName}>
                                             {formatSenderName(msg.userName)}
                                         </span>
                                         <div className={styles.bubbleRow}>
-                                            <div className={styles.bubble}>
-                                                {msg.replyTo && (
-                                                    <button
-                                                        type="button"
-                                                        className={styles.replyQuote}
-                                                        onClick={() =>
-                                                            handleScrollToOriginal(msg.replyTo!.id)
+                                            <div className={styles.bubbleWrap}>
+                                                <div
+                                                    className={styles.bubble}
+                                                    onClick={() => {
+                                                        if (!hasAnyAction) return;
+                                                        if (isActionsOpen) {
+                                                            setActiveActionMsgId(null);
+                                                            setOpenReactionMsgId(null);
+                                                        } else {
+                                                            setActiveActionMsgId(msg.id);
+                                                            setOpenReactionMsgId(null);
                                                         }
-                                                        title="원본 메시지로 이동"
-                                                    >
-                                                        <span className={styles.replyQuoteAuthor}>
-                                                            {msg.replyTo.userName}에게 답장
-                                                        </span>
-                                                        <span className={styles.replyQuoteText}>
-                                                            {msg.replyTo.text}
-                                                        </span>
-                                                    </button>
-                                                )}
-                                                <p>{msg.text}</p>
-                                            </div>
-                                            <div
-                                                className={`${styles.msgActions} ${
-                                                    isPickerOpen ? styles.msgActionsOpen : ""
-                                                }`}
-                                                data-reaction-control
-                                            >
-                                                {user && (
-                                                    <>
-                                                        <div className={styles.reactionTriggerWrap}>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    setOpenReactionMsgId(
-                                                                        isPickerOpen ? null : msg.id
-                                                                    )
-                                                                }
-                                                                className={styles.msgReactionBtn}
-                                                                title="반응 남기기"
-                                                                aria-label="반응 남기기"
-                                                                aria-expanded={isPickerOpen}
-                                                            >
-                                                                <SmilePlus size={14} />
-                                                            </button>
-                                                            {isPickerOpen && (
-                                                                <div
-                                                                    className={styles.reactionPicker}
-                                                                    role="menu"
-                                                                    aria-label="반응 이모지 선택"
-                                                                >
-                                                                    {REACTION_EMOJIS.map((emoji) => {
-                                                                        const active = (
-                                                                            msg.reactions?.[emoji] ?? []
-                                                                        ).includes(user.uid);
-                                                                        return (
-                                                                            <button
-                                                                                key={emoji}
-                                                                                type="button"
-                                                                                role="menuitem"
-                                                                                className={`${styles.reactionEmojiBtn} ${
-                                                                                    active
-                                                                                        ? styles.reactionEmojiBtnActive
-                                                                                        : ""
-                                                                                }`}
-                                                                                onClick={() =>
-                                                                                    handleToggleReaction(
-                                                                                        msg,
-                                                                                        emoji
-                                                                                    )
-                                                                                }
-                                                                                aria-label={`${emoji} 반응`}
-                                                                            >
-                                                                                {emoji}
-                                                                            </button>
-                                                                        );
-                                                                    })}
-                                                                </div>
-                                                            )}
-                                                        </div>
+                                                    }}
+                                                >
+                                                    {msg.replyTo && (
                                                         <button
                                                             type="button"
-                                                            onClick={() => handleSelectReply(msg)}
-                                                            className={styles.msgReplyBtn}
-                                                            title="이 메시지에 답장"
-                                                            aria-label="답장"
+                                                            className={styles.replyQuote}
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                handleScrollToOriginal(
+                                                                    msg.replyTo!.id
+                                                                );
+                                                            }}
+                                                            title="원본 메시지로 이동"
                                                         >
-                                                            <Reply size={13} />
-                                                            <span>답장</span>
+                                                            <span className={styles.replyQuoteAuthor}>
+                                                                {msg.replyTo.userName}에게 답장
+                                                            </span>
+                                                            <span className={styles.replyQuoteText}>
+                                                                {msg.replyTo.text}
+                                                            </span>
                                                         </button>
-                                                    </>
-                                                )}
-                                                {isTeacher && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleDeleteMessage(msg.id)}
-                                                        className={styles.msgDeleteBtn}
-                                                        title="메시지 삭제"
-                                                        aria-label="삭제"
+                                                    )}
+                                                    <p>{msg.text}</p>
+                                                </div>
+
+                                                {hasAnyAction && (
+                                                    <div
+                                                        className={`${styles.msgActions} ${
+                                                            isActionsOpen ? styles.msgActionsOpen : ""
+                                                        }`}
                                                     >
-                                                        <Trash2 size={12} />
-                                                        <span>삭제</span>
-                                                    </button>
+                                                        {user && (
+                                                            <>
+                                                                <div className={styles.reactionTriggerWrap}>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            setOpenReactionMsgId(
+                                                                                isPickerOpen
+                                                                                    ? null
+                                                                                    : msg.id
+                                                                            );
+                                                                            setActiveActionMsgId(
+                                                                                msg.id
+                                                                            );
+                                                                        }}
+                                                                        className={styles.msgReactionBtn}
+                                                                        title="반응 남기기"
+                                                                        aria-label="반응 남기기"
+                                                                        aria-expanded={isPickerOpen}
+                                                                    >
+                                                                        <SmilePlus size={14} />
+                                                                    </button>
+                                                                    {isPickerOpen && (
+                                                                        <div
+                                                                            className={
+                                                                                styles.reactionPicker
+                                                                            }
+                                                                            role="menu"
+                                                                            aria-label="반응 이모지 선택"
+                                                                        >
+                                                                            {REACTION_EMOJIS.map(
+                                                                                (emoji) => {
+                                                                                    const active = (
+                                                                                        msg.reactions?.[
+                                                                                            emoji
+                                                                                        ] ?? []
+                                                                                    ).includes(
+                                                                                        user.uid
+                                                                                    );
+                                                                                    return (
+                                                                                        <button
+                                                                                            key={emoji}
+                                                                                            type="button"
+                                                                                            role="menuitem"
+                                                                                            className={`${
+                                                                                                styles.reactionEmojiBtn
+                                                                                            } ${
+                                                                                                active
+                                                                                                    ? styles.reactionEmojiBtnActive
+                                                                                                    : ""
+                                                                                            }`}
+                                                                                            onClick={(e) => {
+                                                                                                e.stopPropagation();
+                                                                                                handleToggleReaction(
+                                                                                                    msg,
+                                                                                                    emoji
+                                                                                                );
+                                                                                            }}
+                                                                                            aria-label={`${emoji} 반응`}
+                                                                                        >
+                                                                                            {emoji}
+                                                                                        </button>
+                                                                                    );
+                                                                                }
+                                                                            )}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        handleSelectReply(msg);
+                                                                    }}
+                                                                    className={styles.msgReplyBtn}
+                                                                    title="이 메시지에 답장"
+                                                                    aria-label="답장"
+                                                                >
+                                                                    <Reply size={13} />
+                                                                    <span>답장</span>
+                                                                </button>
+                                                            </>
+                                                        )}
+                                                        {isTeacher && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    setActiveActionMsgId(null);
+                                                                    handleDeleteMessage(msg.id);
+                                                                }}
+                                                                className={styles.msgDeleteBtn}
+                                                                title="메시지 삭제"
+                                                                aria-label="삭제"
+                                                            >
+                                                                <Trash2 size={12} />
+                                                                <span>삭제</span>
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                 )}
                                             </div>
-                                        </div>
-                                        <div className={styles.bubbleMeta}>
-                                            {reactionEntries.length > 0 && (
-                                                <div className={styles.reactionList}>
-                                                    {reactionEntries.map(([emoji, users]) => {
-                                                        const reactedByMe =
-                                                            !!user && users.includes(user.uid);
-                                                        return (
-                                                            <button
-                                                                key={emoji}
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    handleToggleReaction(msg, emoji)
-                                                                }
-                                                                className={`${styles.reactionPill} ${
-                                                                    reactedByMe
-                                                                        ? styles.reactionPillActive
-                                                                        : ""
-                                                                }`}
-                                                                title={
-                                                                    reactedByMe
-                                                                        ? "눌러서 반응 취소"
-                                                                        : "눌러서 함께 반응하기"
-                                                                }
-                                                                aria-pressed={reactedByMe}
-                                                            >
-                                                                <span>{emoji}</span>
-                                                                <span className={styles.reactionCount}>
-                                                                    {users.length}
-                                                                </span>
-                                                            </button>
-                                                        );
-                                                    })}
-                                                </div>
-                                            )}
                                             <span className={styles.time}>
                                                 {msg.createdAt
                                                     ?.toDate()
@@ -631,6 +649,39 @@ export default function Home() {
                                                     })}
                                             </span>
                                         </div>
+                                        {reactionEntries.length > 0 && (
+                                            <div className={styles.reactionList}>
+                                                {reactionEntries.map(([emoji, users]) => {
+                                                    const reactedByMe =
+                                                        !!user && users.includes(user.uid);
+                                                    return (
+                                                        <button
+                                                            key={emoji}
+                                                            type="button"
+                                                            onClick={() =>
+                                                                handleToggleReaction(msg, emoji)
+                                                            }
+                                                            className={`${styles.reactionPill} ${
+                                                                reactedByMe
+                                                                    ? styles.reactionPillActive
+                                                                    : ""
+                                                            }`}
+                                                            title={
+                                                                reactedByMe
+                                                                    ? "눌러서 반응 취소"
+                                                                    : "눌러서 함께 반응하기"
+                                                            }
+                                                            aria-pressed={reactedByMe}
+                                                        >
+                                                            <span>{emoji}</span>
+                                                            <span className={styles.reactionCount}>
+                                                                {users.length}
+                                                            </span>
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
                             );

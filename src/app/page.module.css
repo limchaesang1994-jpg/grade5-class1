@@ -254,32 +254,41 @@
 
 .bubbleRow {
     display: flex;
-    align-items: center;
-    gap: 0.45rem;
+    align-items: flex-end;
+    gap: 0.4rem;
     min-width: 0;
+    max-width: 100%;
 }
 
 .myMessage .bubbleRow {
     flex-direction: row-reverse;
 }
 
-.bubble {
+.bubbleWrap {
     position: relative;
-    background: #f1f5f9;
-    color: #1f2937;
-    padding: 0.85rem 1.15rem;
-    border-radius: 18px;
-    border-top-left-radius: 5px;
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.03);
-    word-break: break-word;
-    overflow-wrap: break-word;
     min-width: 0;
     max-width: 100%;
 }
 
+.bubble {
+    position: relative;
+    background: #f1f5f9;
+    color: #1f2937;
+    padding: 0.72rem 1rem;
+    border-radius: 18px;
+    border-top-left-radius: 5px;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    max-width: 100%;
+    cursor: pointer;
+}
+
 .myMessage .bubble {
-    background: var(--primary);
-    color: white;
+    background: #ffe4ec;
+    color: #1f2937;
+    border: 1px solid #fecdd3;
     border-radius: 18px;
     border-top-right-radius: 5px;
     border-top-left-radius: 18px;
@@ -293,12 +302,12 @@
     text-align: left;
     background: rgba(15, 23, 42, 0.06);
     border: none;
-    border-left: 3px solid #94a3b8;
+    border-left: 3px solid #64748b;
     border-radius: 8px;
-    padding: 0.35rem 0.6rem;
-    margin-bottom: 0.45rem;
+    padding: 0.35rem 0.58rem;
+    margin-bottom: 0.42rem;
     font-family: inherit;
-    color: inherit;
+    color: #1e293b;
     cursor: pointer;
     transition: background-color 0.15s;
 }
@@ -309,25 +318,29 @@
 }
 
 .myMessage .replyQuote {
-    background: rgba(255, 255, 255, 0.24);
-    border-left-color: rgba(255, 255, 255, 0.85);
-    color: white;
+    background: rgba(225, 29, 72, 0.09);
+    border-left-color: #e11d48;
+    color: #3f1d2b;
 }
 
 .myMessage .replyQuote:hover {
-    background: rgba(255, 255, 255, 0.34);
+    background: rgba(225, 29, 72, 0.16);
 }
 
 .replyQuoteAuthor {
     font-size: 0.78rem;
     font-weight: bold;
-    opacity: 0.9;
+    color: #334155;
     line-height: 1.25;
+}
+
+.myMessage .replyQuoteAuthor {
+    color: #be123c;
 }
 
 .replyQuoteText {
     font-size: 0.84rem;
-    opacity: 0.82;
+    color: #475569;
     max-width: 240px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -335,30 +348,29 @@
     line-height: 1.3;
 }
 
+.myMessage .replyQuoteText {
+    color: #4c1d2e;
+}
+
 .bubble p {
     margin: 0;
-    font-size: 1.08rem;
+    font-size: 1.05rem;
     line-height: 1.45;
-}
-
-.bubbleMeta {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    margin-top: 0.15rem;
-    padding: 0 0.2rem;
-}
-
-.myMessage .bubbleMeta {
-    justify-content: flex-end;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
 }
 
 .reactionList {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.3rem;
+    gap: 0.28rem;
+    margin-top: 0.22rem;
+    padding: 0 0.15rem;
+}
+
+.myMessage .reactionList {
+    justify-content: flex-end;
 }
 
 .reactionPill {
@@ -397,24 +409,44 @@
 }
 
 .time {
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     color: #94a3b8;
     white-space: nowrap;
+    flex-shrink: 0;
+    line-height: 1;
+    padding-bottom: 0.18rem;
 }
 
 .msgActions {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 0;
     display: flex;
     align-items: center;
-    gap: 0.3rem;
-    flex-shrink: 0;
+    gap: 0.28rem;
+    padding: 0.22rem 0.28rem;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.96);
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+    z-index: 20;
     opacity: 0;
-    transition: opacity 0.15s;
+    pointer-events: none;
+    transform: translateY(4px);
+    transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.myMessage .msgActions {
+    left: auto;
+    right: 0;
 }
 
 .messageItem:hover .msgActions,
 .messageItem:focus-within .msgActions,
 .msgActionsOpen {
     opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
 }
 
 .reactionTriggerWrap {
@@ -918,14 +950,29 @@
     color: #be123c;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 640px) {
+    .container {
+        height: 100dvh;
+        max-height: 100dvh;
+    }
+
     .header {
-        padding: 0.75rem 0.9rem;
-        gap: 0.55rem;
+        padding: 0.55rem 0.7rem 0.6rem;
+        gap: 0.45rem;
     }
 
     .title {
-        font-size: 1.3rem;
+        font-size: 1.2rem;
+    }
+
+    .profilePickerBtn {
+        width: 32px;
+        height: 32px;
+    }
+
+    .authBtn {
+        padding: 0.35rem 0.7rem;
+        font-size: 0.82rem;
     }
 
     .currentUserName {
@@ -933,15 +980,24 @@
     }
 
     .noticeBanner {
-        padding: 0.6rem 0.8rem;
+        padding: 0.45rem 0.65rem;
+        border-radius: 10px;
+        gap: 0.45rem;
+    }
+
+    .noticeIcon {
+        width: 15px;
+        height: 15px;
     }
 
     .noticeText {
-        font-size: 0.88rem;
+        font-size: 0.78rem;
+        line-height: 1.35;
+        gap: 0.1rem;
     }
 
     .policyLine {
-        font-size: 0.84rem;
+        font-size: 0.75rem;
     }
 
     .chatWrapper {
@@ -950,54 +1006,105 @@
         border-left: none;
         border-right: none;
         border-bottom: none;
+        min-height: 0;
     }
 
     .messageList {
-        padding: 1rem 0.9rem 1.5rem;
-        gap: 1.5rem;
+        padding: 0.85rem 0.55rem 1.1rem;
+        gap: 0.9rem;
     }
 
     .messageItem {
-        max-width: 92%;
+        max-width: 96%;
+        gap: 0.42rem;
+    }
+
+    .content {
+        max-width: 82%;
+        gap: 0.15rem;
+    }
+
+    .userName {
+        font-size: 0.8rem;
+        margin-left: 0.2rem;
+    }
+
+    .myMessage .userName {
+        margin-right: 0.2rem;
+    }
+
+    .bubble {
+        padding: 0.58rem 0.78rem;
+        border-radius: 16px;
+        border-top-left-radius: 5px;
+    }
+
+    .myMessage .bubble {
+        border-top-right-radius: 5px;
+        border-top-left-radius: 16px;
+    }
+
+    .bubble p {
+        font-size: 0.98rem;
+        line-height: 1.42;
+    }
+
+    .replyQuote {
+        padding: 0.28rem 0.48rem;
+        margin-bottom: 0.35rem;
+    }
+
+    .replyQuoteText {
+        max-width: 52vw;
+        font-size: 0.8rem;
     }
 
     .profile img,
     .avatarPlaceholder {
-        width: 34px;
-        height: 34px;
+        width: 30px;
+        height: 30px;
         border-radius: 50%;
     }
 
-    .inputArea {
-        padding: 0.7rem 0.85rem;
-        gap: 0.5rem;
+    .time {
+        font-size: 0.66rem;
     }
 
-    .inputArea input {
-        padding: 0.6rem 0.9rem;
-        font-size: 1rem;
+    /* On touch/mobile, keep floating toolbar hidden until tapped */
+    .messageItem:hover .msgActions {
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(4px);
     }
 
-    .sendBtn {
-        width: 42px;
-        height: 42px;
-    }
-
-    .msgActions {
-        opacity: 1;
-        gap: 0.22rem;
-    }
-
-    .msgReplyBtn span,
-    .msgDeleteBtn span {
-        display: none;
-    }
-
-    .replyQuoteText {
-        max-width: 170px;
+    .msgActionsOpen {
+        opacity: 1 !important;
+        pointer-events: auto !important;
+        transform: translateY(0) !important;
     }
 
     .replyPreviewBar {
-        padding: 0.5rem 0.85rem;
+        padding: 0.45rem 0.7rem;
+    }
+
+    .inputArea {
+        padding: 0.55rem 0.65rem calc(0.55rem + env(safe-area-inset-bottom));
+        gap: 0.45rem;
+    }
+
+    .inputArea input {
+        padding: 0.55rem 0.85rem;
+        font-size: 0.98rem;
+    }
+
+    .sendBtn {
+        width: 40px;
+        height: 40px;
+    }
+
+    .loginPromptBar {
+        padding: 0.65rem 0.7rem calc(0.65rem + env(safe-area-inset-bottom));
+        font-size: 0.9rem;
+        gap: 0.55rem;
     }
 }
