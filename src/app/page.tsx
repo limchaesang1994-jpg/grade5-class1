@@ -30,6 +30,7 @@ import { validateMessageLinks, splitTextIntoSafeLinkSegments } from "@/lib/safeL
 const REACTION_EMOJIS = ["😂", "❤️", "👍", "😮", "🎉"] as const;
 const PAGE_SIZE = 50;
 const SEARCH_PAGE_SIZE = 30;
+const MAX_TEXTAREA_HEIGHT = 132;
 
 interface ReplyMeta {
     id: string;
@@ -86,7 +87,7 @@ export default function Home() {
     const [isSearching, setIsSearching] = useState(false);
     const [hasSearched, setHasSearched] = useState(false);
     const scrollRef = useRef<HTMLDivElement>(null);
-    const inputRef = useRef<HTMLInputElement>(null);
+    const inputRef = useRef<HTMLTextAreaElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
     const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const oldestDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
@@ -276,8 +277,17 @@ export default function Home() {
         }
     };
 
-    const handleSendMessage = async (e: React.FormEvent) => {
-        e.preventDefault();
+    useEffect(() => {
+        const el = inputRef.current;
+        if (!el) return;
+        el.style.height = "auto";
+        const nextHeight = Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT);
+        el.style.height = `${nextHeight}px`;
+        el.style.overflowY = el.scrollHeight > MAX_TEXTAREA_HEIGHT ? "auto" : "hidden";
+    }, [newMessage]);
+
+    const handleSendMessage = async (e?: React.FormEvent) => {
+        if (e) e.preventDefault();
         const trimmed = newMessage.trim();
         if (!user || !trimmed || isSending) return;
 
@@ -320,6 +330,10 @@ export default function Home() {
             await addDoc(collection(db, "chats"), payload);
             setNewMessage("");
             setReplyTarget(null);
+            if (inputRef.current) {
+                inputRef.current.style.height = "auto";
+                inputRef.current.style.overflowY = "hidden";
+            }
         } catch (error) {
             console.error(error);
             toast.error("메시지 전송에 실패했습니다.");
@@ -1151,11 +1165,21 @@ export default function Home() {
                             </div>
                         )}
                         <form onSubmit={handleSendMessage} className={styles.inputArea}>
-                            <input
+                            <textarea
                                 ref={inputRef}
-                                type="text"
+                                rows={1}
                                 value={newMessage}
                                 onChange={(e) => setNewMessage(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.nativeEvent.isComposing) return;
+                                    const isMobile =
+                                        window.matchMedia("(max-width: 640px)").matches ||
+                                        window.matchMedia("(pointer: coarse)").matches;
+                                    if (!isMobile && e.key === "Enter" && !e.shiftKey) {
+                                        e.preventDefault();
+                                        void handleSendMessage();
+                                    }
+                                }}
                                 placeholder={
                                     replyTarget
                                         ? `${replyTarget.userName}님에게 답장 내용을 입력하세요!`

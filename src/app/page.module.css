@@ -613,6 +613,7 @@
     margin: 0;
     font-size: 1.05rem;
     line-height: 1.45;
+    white-space: pre-wrap;
     word-break: keep-all;
     overflow-wrap: anywhere;
 }
@@ -920,22 +921,27 @@
     padding: 0.9rem 1.25rem;
     background: white;
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     gap: 0.75rem;
 }
 
-.inputArea input {
+.inputArea textarea {
     flex: 1;
     min-width: 0;
-    padding: 0.75rem 1.1rem;
+    min-height: 46px;
+    max-height: 132px;
+    padding: 0.65rem 1.05rem;
     border: 2px solid #e2e8f0;
     border-radius: 18px;
     font-family: inherit;
-    font-size: 1.08rem;
+    font-size: 1.05rem;
+    line-height: 1.42;
+    resize: none;
+    overflow-y: hidden;
     transition: border-color 0.2s;
 }
 
-.inputArea input:focus {
+.inputArea textarea:focus {
     outline: none;
     border-color: var(--primary);
 }
@@ -1378,8 +1384,9 @@
         gap: 0.45rem;
     }
 
-    .inputArea input {
-        padding: 0.55rem 0.85rem;
+    .inputArea textarea {
+        min-height: 40px;
+        padding: 0.5rem 0.85rem;
         font-size: 0.98rem;
     }
 
