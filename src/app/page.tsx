@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { db } from "@/lib/firebase";
 import {
@@ -16,14 +16,20 @@ import {
     updateDoc,
     arrayUnion,
     arrayRemove,
+    getDocs,
+    startAfter,
+    QueryDocumentSnapshot,
+    DocumentData,
 } from "firebase/firestore";
 import { toast } from "react-hot-toast";
 import styles from "./page.module.css";
-import { Send, User as UserIcon, Trash2, AlertTriangle, LogOut, LogIn, Reply, X, SmilePlus } from "lucide-react";
+import { Send, User as UserIcon, Trash2, AlertTriangle, LogOut, LogIn, Reply, X, SmilePlus, ChevronUp, Search } from "lucide-react";
 import { AVATAR_STORAGE_KEY, getAvatarsForRole } from "@/lib/avatars";
 import { validateMessageLinks, splitTextIntoSafeLinkSegments } from "@/lib/safeLinks";
 
 const REACTION_EMOJIS = ["😂", "❤️", "👍", "😮", "🎉"] as const;
+const PAGE_SIZE = 50;
+const SEARCH_PAGE_SIZE = 30;
 
 interface ReplyMeta {
     id: string;
@@ -53,7 +59,10 @@ export default function Home() {
         logout,
         updateUserProfile,
     } = useAuth();
-    const [messages, setMessages] = useState<ChatMessage[]>([]);
+    const [latestMessages, setLatestMessages] = useState<ChatMessage[]>([]);
+    const [olderMessages, setOlderMessages] = useState<ChatMessage[]>([]);
+    const [hasMoreOlder, setHasMoreOlder] = useState(false);
+    const [isLoadingOlder, setIsLoadingOlder] = useState(false);
     const [newMessage, setNewMessage] = useState("");
     const [chatError, setChatError] = useState<"auth-required" | "error" | null>(null);
     const [isSending, setIsSending] = useState(false);
@@ -69,9 +78,31 @@ export default function Home() {
     const [isSignUpMode, setIsSignUpMode] = useState(false);
     const [authError, setAuthError] = useState("");
     const [isAuthSubmitting, setIsAuthSubmitting] = useState(false);
+    const [isSearchOpen, setIsSearchOpen] = useState(false);
+    const [searchQuery, setSearchQuery] = useState("");
+    const [submittedQuery, setSubmittedQuery] = useState("");
+    const [searchResults, setSearchResults] = useState<ChatMessage[]>([]);
+    const [visibleSearchCount, setVisibleSearchCount] = useState(SEARCH_PAGE_SIZE);
+    const [isSearching, setIsSearching] = useState(false);
+    const [hasSearched, setHasSearched] = useState(false);
     const scrollRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
+    const searchInputRef = useRef<HTMLInputElement>(null);
     const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const oldestDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
+    const hasInitializedCursorRef = useRef(false);
+    const isPrependingRef = useRef(false);
+    const lastNewestMsgIdRef = useRef<string | null>(null);
+    const allDocsCacheRef = useRef<QueryDocumentSnapshot<DocumentData>[] | null>(null);
+
+    const messages = useMemo(() => {
+        const map = new Map<string, ChatMessage>();
+        for (const m of olderMessages) map.set(m.id, m);
+        for (const m of latestMessages) map.set(m.id, m);
+        return Array.from(map.values()).sort(
+            (a, b) => (a.createdAt?.toMillis() ?? 0) - (b.createdAt?.toMillis() ?? 0)
+        );
+    }, [olderMessages, latestMessages]);
 
     const isTeacher = user?.email?.toLowerCase() === "chaesang@korea.kr";
     const avatarOptions = getAvatarsForRole(isTeacher);
@@ -146,10 +177,16 @@ export default function Home() {
     useEffect(() => {
         if (loading) return;
 
+        oldestDocRef.current = null;
+        hasInitializedCursorRef.current = false;
+        allDocsCacheRef.current = null;
+        setOlderMessages([]);
+        setHasMoreOlder(false);
+
         const q = query(
             collection(db, "chats"),
             orderBy("createdAt", "desc"),
-            limit(50)
+            limit(PAGE_SIZE)
         );
 
         const unsubscribe = onSnapshot(
@@ -159,7 +196,14 @@ export default function Home() {
                     id: d.id,
                     ...(d.data() as Omit<ChatMessage, "id">),
                 }));
-                setMessages(data.reverse());
+                if (!hasInitializedCursorRef.current) {
+                    hasInitializedCursorRef.current = true;
+                    if (snapshot.docs.length > 0) {
+                        oldestDocRef.current = snapshot.docs[snapshot.docs.length - 1];
+                    }
+                    setHasMoreOlder(snapshot.docs.length >= PAGE_SIZE);
+                }
+                setLatestMessages(data.reverse());
                 setChatError(null);
             },
             (error) => {
@@ -176,10 +220,61 @@ export default function Home() {
     }, [loading, user]);
 
     useEffect(() => {
-        if (scrollRef.current) {
-            scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+        const el = scrollRef.current;
+        if (!el) return;
+        if (isPrependingRef.current) {
+            isPrependingRef.current = false;
+            return;
+        }
+        const newestId = messages.length > 0 ? messages[messages.length - 1].id : null;
+        if (newestId && newestId !== lastNewestMsgIdRef.current) {
+            lastNewestMsgIdRef.current = newestId;
+            el.scrollTop = el.scrollHeight;
         }
     }, [messages]);
+
+    const loadOlderMessages = async () => {
+        if (!hasMoreOlder || isLoadingOlder || !oldestDocRef.current) return;
+        const el = scrollRef.current;
+        const prevScrollHeight = el ? el.scrollHeight : 0;
+        const prevScrollTop = el ? el.scrollTop : 0;
+
+        setIsLoadingOlder(true);
+        isPrependingRef.current = true;
+        try {
+            const qOlder = query(
+                collection(db, "chats"),
+                orderBy("createdAt", "desc"),
+                startAfter(oldestDocRef.current),
+                limit(PAGE_SIZE)
+            );
+            const snap = await getDocs(qOlder);
+            if (snap.docs.length > 0) {
+                oldestDocRef.current = snap.docs[snap.docs.length - 1];
+                const fetched = snap.docs
+                    .map((d) => ({
+                        id: d.id,
+                        ...(d.data() as Omit<ChatMessage, "id">),
+                    }))
+                    .reverse();
+                setOlderMessages((prev) => [...fetched, ...prev]);
+
+                requestAnimationFrame(() => {
+                    if (el) {
+                        const newScrollHeight = el.scrollHeight;
+                        el.scrollTop = newScrollHeight - prevScrollHeight + prevScrollTop;
+                    }
+                });
+            }
+            setHasMoreOlder(snap.docs.length >= PAGE_SIZE);
+        } catch (error) {
+            isPrependingRef.current = false;
+            console.error("Load older messages error:", error);
+            toast.error("이전 대화를 불러오지 못했습니다.");
+        } finally {
+            setIsLoadingOlder(false);
+        }
+    };
 
     const handleSendMessage = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -263,6 +358,24 @@ export default function Home() {
                     ? arrayRemove(user.uid)
                     : arrayUnion(user.uid),
             });
+            setOlderMessages((prev) =>
+                prev.map((item) => {
+                    if (item.id !== msg.id) return item;
+                    const currentUsers = item.reactions?.[emoji] ?? [];
+                    const nextUsers = alreadyReacted
+                        ? currentUsers.filter((uid) => uid !== user.uid)
+                        : currentUsers.includes(user.uid)
+                        ? currentUsers
+                        : [...currentUsers, user.uid];
+                    return {
+                        ...item,
+                        reactions: {
+                            ...(item.reactions ?? {}),
+                            [emoji]: nextUsers,
+                        },
+                    };
+                })
+            );
         } catch (error) {
             console.error("Reaction toggle error:", error);
             toast.error("반응을 반영하지 못했습니다. 잠시 후 다시 시도해 주세요.");
@@ -272,7 +385,11 @@ export default function Home() {
     const handleScrollToOriginal = (targetId: string) => {
         const targetEl = document.getElementById(`msg-${targetId}`);
         if (!targetEl) {
-            toast("원본 메시지를 찾을 수 없습니다.");
+            if (hasMoreOlder) {
+                toast("위쪽 '이전 대화 더 보기'를 눌러 원본 메시지를 불러와 주세요.");
+            } else {
+                toast("원본 메시지를 찾을 수 없습니다.");
+            }
             return;
         }
         targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -292,6 +409,7 @@ export default function Home() {
         if (!confirm("이 메시지를 삭제하시겠습니까?")) return;
         try {
             await deleteDoc(doc(db, "chats", msgId));
+            setOlderMessages((prev) => prev.filter((item) => item.id !== msgId));
             toast.success("메시지가 삭제되었습니다.");
         } catch (error) {
             console.error("Delete error:", error);
@@ -375,12 +493,171 @@ export default function Home() {
         return `${name || "익명"} 친구`;
     };
 
+    const renderHighlightedText = (text: string, keyword: string) => {
+        const trimmed = keyword.trim();
+        if (!trimmed) return text;
+        const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const regex = new RegExp(`(${escaped})`, "gi");
+        const parts = text.split(regex);
+        return parts.map((part, idx) =>
+            part.toLowerCase() === trimmed.toLowerCase() ? (
+                <mark key={idx} className={styles.searchHighlight}>
+                    {part}
+                </mark>
+            ) : (
+                <span key={idx}>{part}</span>
+            )
+        );
+    };
+
+    const handleOpenSearch = () => {
+        setIsSearchOpen(true);
+        requestAnimationFrame(() => {
+            searchInputRef.current?.focus();
+        });
+    };
+
+    const handleCloseSearch = () => {
+        setIsSearchOpen(false);
+        setSearchQuery("");
+        setSubmittedQuery("");
+        setSearchResults([]);
+        setVisibleSearchCount(SEARCH_PAGE_SIZE);
+        setHasSearched(false);
+        allDocsCacheRef.current = null;
+    };
+
+    const handleExecuteSearch = async (e?: React.FormEvent) => {
+        if (e) e.preventDefault();
+        const trimmed = searchQuery.trim();
+        if (!trimmed) {
+            setSearchResults([]);
+            setSubmittedQuery("");
+            setHasSearched(false);
+            return;
+        }
+        if (!user) {
+            toast("로그인 후 이전 대화를 검색할 수 있습니다.");
+            return;
+        }
+
+        setIsSearching(true);
+        setSubmittedQuery(trimmed);
+        setVisibleSearchCount(SEARCH_PAGE_SIZE);
+        try {
+            let docs = allDocsCacheRef.current;
+            if (!docs) {
+                const qAll = query(collection(db, "chats"), orderBy("createdAt", "desc"));
+                const snap = await getDocs(qAll);
+                docs = snap.docs;
+                allDocsCacheRef.current = docs;
+            }
+
+            const lowerKeyword = trimmed.toLowerCase();
+            const mergedMap = new Map<string, ChatMessage>();
+            for (const d of docs) {
+                mergedMap.set(d.id, {
+                    id: d.id,
+                    ...(d.data() as Omit<ChatMessage, "id">),
+                });
+            }
+            for (const m of latestMessages) {
+                mergedMap.set(m.id, m);
+            }
+
+            const matched = Array.from(mergedMap.values())
+                .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0))
+                .filter((msg) => {
+                    const textMatch = (msg.text || "").toLowerCase().includes(lowerKeyword);
+                    const rawNameMatch = (msg.userName || "").toLowerCase().includes(lowerKeyword);
+                    const displayNameMatch = formatSenderName(msg.userName)
+                        .toLowerCase()
+                        .includes(lowerKeyword);
+                    return textMatch || rawNameMatch || displayNameMatch;
+                });
+
+            setSearchResults(matched);
+            setHasSearched(true);
+        } catch (error) {
+            console.error("Search error:", error);
+            toast.error("대화를 검색하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+        } finally {
+            setIsSearching(false);
+        }
+    };
+
+    const handleJumpToSearchResult = (targetMsg: ChatMessage) => {
+        const triggerScrollAndHighlight = (id: string) => {
+            const targetEl = document.getElementById(`msg-${id}`);
+            if (!targetEl) return false;
+            targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+            setHighlightedMsgId(null);
+            if (highlightTimerRef.current) {
+                clearTimeout(highlightTimerRef.current);
+            }
+            requestAnimationFrame(() => {
+                setHighlightedMsgId(id);
+                highlightTimerRef.current = setTimeout(() => {
+                    setHighlightedMsgId(null);
+                }, 1800);
+            });
+            return true;
+        };
+
+        setIsSearchOpen(false);
+
+        if (triggerScrollAndHighlight(targetMsg.id)) {
+            return;
+        }
+
+        const cachedDocs = allDocsCacheRef.current;
+        if (cachedDocs) {
+            const targetIndex = cachedDocs.findIndex((d) => d.id === targetMsg.id);
+            if (targetIndex !== -1) {
+                const endIndex = Math.min(cachedDocs.length - 1, targetIndex + 20);
+                const slice = cachedDocs.slice(0, endIndex + 1);
+                const olderFetched = slice
+                    .map((d) => ({
+                        id: d.id,
+                        ...(d.data() as Omit<ChatMessage, "id">),
+                    }))
+                    .reverse();
+
+                isPrependingRef.current = true;
+                oldestDocRef.current = cachedDocs[endIndex];
+                setHasMoreOlder(endIndex < cachedDocs.length - 1);
+                setOlderMessages(olderFetched);
+
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => {
+                        triggerScrollAndHighlight(targetMsg.id);
+                    });
+                });
+                return;
+            }
+        }
+
+        toast("위쪽 '이전 대화 더 보기'를 눌러 해당 메시지를 불러와 주세요.");
+    };
+
     return (
         <div className={styles.container}>
             <header className={styles.header}>
                 <div className={styles.headerTop}>
                     <h1 className={styles.title}>💬 5학년 1반 오픈채팅방</h1>
                     <div className={styles.authArea}>
+                        <button
+                            type="button"
+                            onClick={isSearchOpen ? handleCloseSearch : handleOpenSearch}
+                            className={`${styles.iconHeaderBtn} ${
+                                isSearchOpen ? styles.iconHeaderBtnActive : ""
+                            }`}
+                            title="이전 대화 검색"
+                            aria-label="이전 대화 검색"
+                            aria-expanded={isSearchOpen}
+                        >
+                            <Search size={17} />
+                        </button>
                         <button
                             type="button"
                             onClick={() => setIsAvatarModalOpen(true)}
@@ -441,6 +718,117 @@ export default function Home() {
                         </p>
                     </div>
                 </div>
+
+                {isSearchOpen && (
+                    <div className={styles.searchPanel}>
+                        <form onSubmit={handleExecuteSearch} className={styles.searchForm}>
+                            <Search size={16} className={styles.searchFormIcon} />
+                            <input
+                                ref={searchInputRef}
+                                type="search"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder="메시지 내용 또는 작성자 검색"
+                                className={styles.searchInput}
+                            />
+                            <button
+                                type="submit"
+                                disabled={isSearching || !searchQuery.trim()}
+                                className={styles.searchSubmitBtn}
+                            >
+                                {isSearching ? "검색 중..." : "검색"}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleCloseSearch}
+                                className={styles.searchCloseBtn}
+                                aria-label="검색 닫기"
+                                title="검색 닫기"
+                            >
+                                <X size={17} />
+                            </button>
+                        </form>
+
+                        {hasSearched && (
+                            <div className={styles.searchResultsWrap}>
+                                {searchResults.length === 0 ? (
+                                    <p className={styles.searchEmpty}>검색 결과가 없습니다.</p>
+                                ) : (
+                                    <>
+                                        <p className={styles.searchCount}>
+                                            &ldquo;{submittedQuery}&rdquo; 검색 결과{" "}
+                                            {searchResults.length}건
+                                        </p>
+                                        <ul className={styles.searchResultList}>
+                                            {searchResults
+                                                .slice(0, visibleSearchCount)
+                                                .map((item) => (
+                                                    <li key={item.id}>
+                                                        <button
+                                                            type="button"
+                                                            className={styles.searchResultItem}
+                                                            onClick={() =>
+                                                                handleJumpToSearchResult(item)
+                                                            }
+                                                        >
+                                                            <div className={styles.searchResultMeta}>
+                                                                <span
+                                                                    className={
+                                                                        styles.searchResultAuthor
+                                                                    }
+                                                                >
+                                                                    {renderHighlightedText(
+                                                                        formatSenderName(
+                                                                            item.userName
+                                                                        ),
+                                                                        submittedQuery
+                                                                    )}
+                                                                </span>
+                                                                <span
+                                                                    className={
+                                                                        styles.searchResultDate
+                                                                    }
+                                                                >
+                                                                    {item.createdAt
+                                                                        ?.toDate()
+                                                                        .toLocaleString("ko-KR", {
+                                                                            month: "numeric",
+                                                                            day: "numeric",
+                                                                            hour: "2-digit",
+                                                                            minute: "2-digit",
+                                                                        })}
+                                                                </span>
+                                                            </div>
+                                                            <p className={styles.searchResultText}>
+                                                                {renderHighlightedText(
+                                                                    item.text,
+                                                                    submittedQuery
+                                                                )}
+                                                            </p>
+                                                        </button>
+                                                    </li>
+                                                ))}
+                                        </ul>
+                                        {searchResults.length > visibleSearchCount && (
+                                            <button
+                                                type="button"
+                                                className={styles.searchMoreBtn}
+                                                onClick={() =>
+                                                    setVisibleSearchCount(
+                                                        (prev) => prev + SEARCH_PAGE_SIZE
+                                                    )
+                                                }
+                                            >
+                                                더 보기 (
+                                                {searchResults.length - visibleSearchCount}건 남음)
+                                            </button>
+                                        )}
+                                    </>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                )}
             </header>
 
             <main className={styles.chatWrapper}>
@@ -466,7 +854,27 @@ export default function Home() {
                             <p>아직 메시지가 없어요. 첫 인사를 남겨 보세요! 👋</p>
                         </div>
                     ) : (
-                        messages.map((msg) => {
+                        <>
+                            {hasMoreOlder ? (
+                                <div className={styles.loadMoreWrap}>
+                                    <button
+                                        type="button"
+                                        onClick={loadOlderMessages}
+                                        disabled={isLoadingOlder}
+                                        className={styles.loadMoreBtn}
+                                    >
+                                        <ChevronUp size={15} />
+                                        <span>
+                                            {isLoadingOlder
+                                                ? "이전 대화 불러오는 중..."
+                                                : "이전 대화 더 보기"}
+                                        </span>
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className={styles.historyStart}>처음 대화입니다.</div>
+                            )}
+                            {messages.map((msg) => {
                             const reactionEntries = REACTION_EMOJIS.map((emoji) => [
                                 emoji,
                                 msg.reactions?.[emoji] ?? [],
@@ -713,7 +1121,8 @@ export default function Home() {
                                     </div>
                                 </div>
                             );
-                        })
+                        })}
+                        </>
                     )}
                 </div>
 
