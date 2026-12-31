@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Gaegu } from "next/font/google";
 import "./globals.css";
+import { ClientProviders } from "@/components/ClientProviders";
 
 const gaegu = Gaegu({
   weight: ["400", "700"],
@@ -9,11 +10,9 @@ const gaegu = Gaegu({
 });
 
 export const metadata: Metadata = {
-  title: "성장하는 5학년 1반 학급 홈페이지",
-  description: "우리 반 친구들의 소중한 공간입니다.",
+  title: "5학년 1반 오픈채팅방",
+  description: "2026학년도 5학년 1반 홈페이지는 종료되었습니다. 오픈채팅방만 운영합니다.",
 };
-
-import { ClientProviders } from "@/components/ClientProviders";
 
 export default function RootLayout({
   children,
@@ -23,13 +22,8 @@ export default function RootLayout({
   return (
     <html lang="ko">
       <body className={gaegu.variable}>
-        <ClientProviders>
-          {children}
-        </ClientProviders>
+        <ClientProviders>{children}</ClientProviders>
       </body>
     </html>
   );
 }
-
-
-
