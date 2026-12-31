@@ -7,6 +7,7 @@ import {
     signOut,
     signInWithPopup,
     GoogleAuthProvider,
+    updateProfile,
 } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 
@@ -15,6 +16,7 @@ interface AuthContextType {
     loading: boolean;
     loginWithGoogle: () => Promise<void>;
     logout: () => Promise<void>;
+    updateUserProfile: (photoURL: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -22,6 +24,7 @@ const AuthContext = createContext<AuthContextType>({
     loading: true,
     loginWithGoogle: async () => {},
     logout: async () => {},
+    updateUserProfile: async () => {},
 });
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
@@ -46,8 +49,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         await signOut(auth);
     };
 
+    const updateUserProfile = async (photoURL: string) => {
+        if (!auth.currentUser) return;
+        await updateProfile(auth.currentUser, { photoURL });
+        setUser(auth.currentUser);
+    };
+
     return (
-        <AuthContext.Provider value={{ user, loading, loginWithGoogle, logout }}>
+        <AuthContext.Provider value={{ user, loading, loginWithGoogle, logout, updateUserProfile }}>
             {children}
         </AuthContext.Provider>
     );
