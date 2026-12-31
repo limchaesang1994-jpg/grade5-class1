@@ -360,6 +360,26 @@
     overflow-wrap: anywhere;
 }
 
+.chatLink {
+    color: #2563eb;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+}
+
+.chatLink:hover {
+    color: #1d4ed8;
+}
+
+.myMessage .chatLink {
+    color: #be123c;
+}
+
+.myMessage .chatLink:hover {
+    color: #9f1239;
+}
+
 .reactionList {
     display: flex;
     flex-wrap: wrap;

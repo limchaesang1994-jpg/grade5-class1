@@ -21,6 +21,7 @@ import { toast } from "react-hot-toast";
 import styles from "./page.module.css";
 import { Send, User as UserIcon, Trash2, AlertTriangle, LogOut, LogIn, Reply, X, SmilePlus } from "lucide-react";
 import { AVATAR_STORAGE_KEY, getAvatarsForRole } from "@/lib/avatars";
+import { validateMessageLinks, splitTextIntoSafeLinkSegments } from "@/lib/safeLinks";
 
 const REACTION_EMOJIS = ["😂", "❤️", "👍", "😮", "🎉"] as const;
 
@@ -182,7 +183,14 @@ export default function Home() {
 
     const handleSendMessage = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!user || !newMessage.trim() || isSending) return;
+        const trimmed = newMessage.trim();
+        if (!user || !trimmed || isSending) return;
+
+        const linkCheck = validateMessageLinks(trimmed);
+        if (!linkCheck.ok) {
+            toast.error(linkCheck.reason);
+            return;
+        }
 
         setIsSending(true);
         try {
@@ -196,7 +204,7 @@ export default function Home() {
                 createdAt: Timestamp;
                 replyTo?: ReplyMeta;
             } = {
-                text: newMessage.trim(),
+                text: trimmed,
                 userId: user.uid,
                 userName: isTeacher
                     ? "선생님"
@@ -528,7 +536,27 @@ export default function Home() {
                                                             </span>
                                                         </button>
                                                     )}
-                                                    <p>{msg.text}</p>
+                                                    <p>
+                                                        {splitTextIntoSafeLinkSegments(msg.text).map(
+                                                            (seg, idx) =>
+                                                                seg.type === "link" ? (
+                                                                    <a
+                                                                        key={idx}
+                                                                        href={seg.href}
+                                                                        target="_blank"
+                                                                        rel="noopener noreferrer"
+                                                                        className={styles.chatLink}
+                                                                        onClick={(e) =>
+                                                                            e.stopPropagation()
+                                                                        }
+                                                                    >
+                                                                        {seg.value}
+                                                                    </a>
+                                                                ) : (
+                                                                    <span key={idx}>{seg.value}</span>
+                                                                )
+                                                        )}
+                                                    </p>
                                                 </div>
 
                                                 {hasAnyAction && (
